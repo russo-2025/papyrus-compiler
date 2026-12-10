@@ -23,6 +23,8 @@
             fetchSubmodules = true;
           };
 
+          nativeBuildInputs = with pkgs; [ vlang git ];
+
           buildPhase = ''
             export HOME=$TMP
             echo "Patching sys_info.v with commit hash @VMODHASH"
@@ -34,8 +36,6 @@
             mkdir -p $out/bin/
             cp ./bin/papyrus-compiler $out/bin/
           '';
-
-          nativeBuildInputs = with pkgs; [ vlang git ];
         };
       }) inputs.nixpkgs.legacyPackages;
     };
