@@ -2,69 +2,46 @@
   description = "A flake to build papyrus-compiler package for nix";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable"; # Get access to Nix packages.
-    flake-utils.url = "github:numtide/flake-utils"; # Support package build for hosts on different architectures. E.g. x86_64, arm, etc.
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   };
-  outputs = { self, nixpkgs, flake-utils }:
-    flake-utils.lib.eachDefaultSystem (system:
-      let
-        pkgs = import nixpkgs {
-          system = system;
-          config.allowUnfree = true;
-        };
-        tag = "2026.03.15"; # Use tags of stable releases, instead of using master branch as src, to avoid hash mismatch, which will change on each commit to master.
-      in
-      {
-        packages.default = pkgs.stdenv.mkDerivation { # packages.default is used for build and install. E.g. nix build .#default is used for packages.default; nix build .#abc is used for packages.abc.
-          pname = "papyrus-compiler"; # Package name.
+
+  outputs = inputs:
+    let
+      tag = "2026.03.15";
+    in
+    {
+      packages = builtins.mapAttrs (system: pkgs: {
+        default = pkgs.stdenv.mkDerivation {
+          pname = "papyrus-compiler";
           version = tag;
-          # Source code from GitHub.
+
           src = pkgs.fetchFromGitHub {
             owner = "russo-2025";
             repo = "papyrus-compiler";
-            rev = tag; # Downloads repo at the state of tag, instead of master branch, to avoid constant hash changes.
-            hash = "sha256-117aL+ng8ZLWdoSCzyh53MYaSgU3IoX3iC0/oak5H94="; # Hash, if the tag was changed to new, this line will cause error, we will need to replace this hash. New hash will be in the error itself.
-            # E.g. Expected - Old Hash, Got - New Hash. Use whatever hash is displayed inside of the Got message.
+            rev = tag;
+            hash = "sha256-117aL+ng8ZLWdoSCzyh53MYaSgU3IoX3iC0/oak5H94=";
             fetchSubmodules = true;
           };
+
+          nativeBuildInputs = with pkgs; [ vlang git ];
+
           buildPhase = ''
-            # This will set home to /tmp directory rather than /homeless-shelter/
-            # vlang seems to struggle with it during nix build,
-            # so we add this export.
             export HOME=$TMP
-
-            # Extract the actual commit hash and patch @VMODHASH in sys_info.v.
-            # Required as Nix build occurs in an isolated environment. And @VMODHASH can't find commit hash itself.
             echo "Patching sys_info.v with commit hash @VMODHASH"
-            sed -i "s/@VMODHASH/\"${self.rev or "unknown"}\"/" modules/papyrus/util/sys_info.v
-
-            # Build papyrus-compiler.
+            sed -i "s/@VMODHASH/\"${inputs.self.rev or "unknown"}\"/" modules/papyrus/util/sys_info.v
             v -prod -g -gc none -o "bin/papyrus-compiler" compiler.v
           '';
+
           installPhase = ''
-            # Make a package folder in Nix Store, and place our build output there.
             mkdir -p $out/bin/
             cp ./bin/papyrus-compiler $out/bin/
           '';
-          nativeBuildInputs = with pkgs; [
-            # All build dependencies should be listed here.
-            vlang
-            git
-          ];
         };
-        # Development shell with tools for manual building and tesing of the package.
-        # Enter with `nix develop` command. Must be inside of the folder where flake.nix is located.
-        devShells.default = pkgs.mkShell {
-          inputsFrom = [ self.packages.${system}.default ]; # Use same packages that listed in build dependencies.
-          shellHook = ''
-            export PS1="$PS1[nix develop]:" # Add a postfix, so we see that we are inside of a nix develop shell.
-            echo "Welcome to the dev shell."
-            echo "Build the package with: nix build .#default"
-            echo "Use built package with: ./result/bin/papyrus-compiler"
-          '';
-        };
-      });
+      }) inputs.nixpkgs.legacyPackages;
+    };
 }
+
+# TODO: This message bellow should ideally be in some .md file that instructs users on how to install papyrus-compiler.  
 
 /*
 Bellow we can see an approximate example of how one would install papyrus-compiler in NixOS with flakes. Please note that this is only a reference and not a fully functioning flake.
