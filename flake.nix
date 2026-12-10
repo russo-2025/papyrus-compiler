@@ -38,18 +38,6 @@
           nativeBuildInputs = with pkgs; [ vlang git ];
         };
       }) inputs.nixpkgs.legacyPackages;
-
-      devShells = builtins.mapAttrs (system: pkgs: {
-        default = pkgs.mkShell {
-          inputsFrom = [ inputs.self.packages.${system}.default ];
-          shellHook = ''
-            export PS1="$PS1[nix develop]:"
-            echo "Welcome to the dev shell."
-            echo "Build the package with: nix build .#default"
-            echo "Use built package with: ./result/bin/papyrus-compiler"
-          '';
-        };
-      }) inputs.nixpkgs.legacyPackages;
     };
 }
 
